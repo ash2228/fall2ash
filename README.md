@@ -9,10 +9,13 @@ What this fork changes:
 - **`--approve`.** Approves every step the safety check marks "confirm" (for example `press return` or `type`). Without it the headless client denies them. With it, nothing asks before Enter, Send or Delete.
 - **`open "name"` on Windows.** In drive mode the client starts apps by program name (`open "notepad"`, `open "calc"`) and waits for the window, and the brain's Windows prompt tells the model to use it instead of racing the Start menu search.
 
+- **Voice on Windows (`--voice`).** Push to talk from the default microphone: press Enter, speak, press Enter to send; it keeps listening for the next request until you type `q`. The brain transcribes with its `--stt` model (for example `--stt groq:whisper-large-v3-turbo` with `GROQ_API_KEY`, or a local whisper.cpp server with `--stt whisper-local`).
+
 Example:
 
 ```cmd
 freefall-windows.exe --text "open notepad and write hello world" --mode drive --yes --approve --seconds 120
+freefall-windows.exe --voice --mode drive --yes --approve --seconds 300
 ```
 
 Downloads are on the [Releases](../../releases) page. The MSI replaces an installed Freefall.

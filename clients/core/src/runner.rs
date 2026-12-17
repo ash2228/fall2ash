@@ -35,6 +35,8 @@ pub struct Args {
     pub yes: bool,
     /// LOCAL PATCH: approve every step the safety check marks "confirm".
     pub approve: bool,
+    /// fall2ash: push to talk from the microphone instead of --text.
+    pub voice: bool,
 }
 
 pub fn parse_args(args: &[String]) -> Result<Args, String> {
@@ -47,6 +49,7 @@ pub fn parse_args(args: &[String]) -> Result<Args, String> {
         seconds: 30,
         yes: false,
         approve: false,
+        voice: false,
     };
     let mut it = args.iter();
     while let Some(flag) = it.next() {
@@ -60,6 +63,7 @@ pub fn parse_args(args: &[String]) -> Result<Args, String> {
             "--fake" => a.fake = true,
             "--yes" => a.yes = true,
             "--approve" => a.approve = true,
+            "--voice" => a.voice = true,
             "--help" | "-h" => return Err(USAGE.into()),
             other => return Err(format!("unknown argument {other}\n{USAGE}")),
         }
@@ -84,7 +88,7 @@ pub fn parse_args(args: &[String]) -> Result<Args, String> {
     Ok(a)
 }
 
-pub const USAGE: &str = "usage: --fake [--brain URL] [--text TEXT] [--mode dry-run|background|guide] [--private NAME] [--seconds N] [--yes] [--approve]  (LOCAL BUILD: drive enabled)";
+pub const USAGE: &str = "usage: --fake [--brain URL] [--text TEXT] [--mode dry-run|background|guide] [--private NAME] [--seconds N] [--yes] [--approve] [--voice]  (fall2ash: drive and voice enabled)";
 
 /// The fake app instance `--private` binds to in fake runs.
 pub const FAKE_TARGET: TargetBinding = TargetBinding {
@@ -94,7 +98,8 @@ pub const FAKE_TARGET: TargetBinding = TargetBinding {
 const TASK_TIMEOUT: &str = "timed out before the task ended";
 /// Brain errors that refuse the request itself: the model has no key, or a
 /// scripted demo model was asked to act outside dry-run.
-const REFUSED_REQUEST: [&str; 2] = ["missing_key", "dry_run_only"];
+// fall2ash: a voice request that was never transcribed also has no task.
+const REFUSED_REQUEST: [&str; 5] = ["missing_key", "dry_run_only", "audio", "audio_empty", "audio_busy"];
 /// What a run without `--text` prints: it captured nothing.
 pub const NO_SCREEN_SENT: &str = "connected, no screen sent (no --text: connection check only)";
 /// Printed for a brain this launch did not start: it holds no token we
@@ -169,6 +174,9 @@ pub struct RunHooks {
     /// the bundled brain). None: the token a launcher put in the environment
     /// for this brain URL, if any (`owner::from_env`).
     pub owner_token: Option<String>,
+    /// fall2ash: push to talk. Blocks for one recording and returns PCM16
+    /// 24 kHz mono, or None when the user quits. None: no microphone here.
+    pub record: Option<Box<dyn FnMut() -> Result<Option<Vec<u8>>, String>>>,
 }
 
 impl RunHooks {
@@ -180,6 +188,7 @@ impl RunHooks {
             user_events: Box::new(Vec::new),
             consent: None,
             owner_token: None,
+            record: None,
         }
     }
 }
@@ -257,10 +266,10 @@ pub fn run_with_output(
     // Start menu check) only checks the connection and sends no frame. The
     // binaries give such a run the fake backends, so no screen backend (on
     // Wayland, the screen-share dialog) is even opened.
-    let Some(text) = &a.text else {
+    if a.text.is_none() && !a.voice {
         output(NO_SCREEN_SENT.into());
         return Ok(());
-    };
+    }
     // Real runs: the user accepts the recipients before the first frame.
     if let Some(gate) = &mut hooks.consent {
         // A brain on another machine receives the screen itself.
@@ -277,6 +286,41 @@ pub fn run_with_output(
         // no trace: the run exited 0 with nothing on screen (#793).
         output("first capture sent no frame".into());
     }
+    if a.voice {
+        let mut record = hooks.record.take().ok_or("--voice needs a microphone: this client has none")?;
+        while let Some(pcm) = record()? {
+            if pcm.len() < 24_000 * 2 / 4 {
+                output("too short: hold the talk for at least a second".into());
+                continue;
+            }
+            c.capture_once()?;
+            c.send_audio(&pcm)?;
+            output("sent: the brain is transcribing and planning...".into());
+            let start = Instant::now();
+            if let Err(e) = wait_for_task(&mut c, Duration::from_secs(a.seconds), || start.elapsed()) {
+                output(format!("error: {e}"));
+            }
+            for r in c.results.drain(..) {
+                output(format!("{} ok={} {}", r.cmd_id, r.ok, r.error.as_deref().unwrap_or_default()));
+            }
+            for s in c.said.drain(..) {
+                output(format!("say: {s}"));
+            }
+            for line in log_lines("log", c.log.drain(..)) {
+                output(line);
+            }
+            if c.stopped() {
+                output("stopped: Esc pressed twice".into());
+                break;
+            }
+        }
+        let released = c.release_input();
+        if !released.is_empty() {
+            output(format!("released: {}", released.join(", ")));
+        }
+        return Ok(());
+    }
+    let text = a.text.as_deref().unwrap_or_default();
     c.send_text(text)?;
     let start = Instant::now();
     let outcome = wait_for_task(&mut c, Duration::from_secs(a.seconds), || start.elapsed());

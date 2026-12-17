@@ -289,6 +289,23 @@ impl<T: Transport> Client<T> {
         self.send(ev::INPUT_TEXT_APPEND, &json!({ "text": text }))
     }
 
+    /// fall2ash: one push-to-talk recording (PCM16 24 kHz mono) as audio_in
+    /// frames of 100 ms, then input.audio.end. The brain transcribes it with
+    /// its `--stt` model and starts the task like typed text.
+    pub fn send_audio(&mut self, pcm: &[u8]) -> Result<(), String> {
+        const CHUNK: usize = 24_000 * 2 / 10;
+        let start = self.now();
+        for (i, chunk) in pcm.chunks(CHUNK).enumerate() {
+            let chunk = &chunk[..chunk.len() & !1];
+            if chunk.is_empty() {
+                continue;
+            }
+            let ts = start + i as f64 * 0.1;
+            self.t.send_binary(media::encode(MediaKind::AudioIn, ts, i as u32 + 1, chunk))?;
+        }
+        self.send(ev::INPUT_AUDIO_END, &json!({}))
+    }
+
     /// Capture and send one frame if the scope allows it, then the target's
     /// element table (Private mode). Returns whether a frame was sent.
     pub fn capture_once(&mut self) -> Result<bool, String> {
