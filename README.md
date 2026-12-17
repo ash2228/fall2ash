@@ -1,3 +1,26 @@
+# fall2ash
+
+**fall2ash is an unofficial, Windows-focused fork of [Freefall](https://github.com/walidboulanouar/freefall).**
+It is not made or supported by the Freefall authors. Everything below the line is the upstream README.
+
+What this fork changes:
+
+- **Drive mode on Windows.** Upstream refuses `--mode drive` in the Windows client until it has a consent screen and has been tested on real Windows desktops. fall2ash turns it on: launching with `--mode drive` counts as your consent. This code is **untested upstream** and moves your real mouse and keyboard. Keep a hand near the keyboard; Esc twice stops it, and if that fails, close the terminal.
+- **`--approve`.** Approves every step the safety check marks "confirm" (for example `press return` or `type`). Without it the headless client denies them. With it, nothing asks before Enter, Send or Delete.
+- **`open "name"` on Windows.** In drive mode the client starts apps by program name (`open "notepad"`, `open "calc"`) and waits for the window, and the brain's Windows prompt tells the model to use it instead of racing the Start menu search.
+
+Example:
+
+```cmd
+freefall-windows.exe --text "open notepad and write hello world" --mode drive --yes --approve --seconds 120
+```
+
+Downloads are on the [Releases](../../releases) page. The MSI replaces an installed Freefall.
+
+License: MIT, the same as upstream (see [LICENSE](LICENSE)).
+
+---
+
 <h1 align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/freefall-logo-dark.png">

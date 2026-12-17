@@ -136,6 +136,17 @@ OPEN_COMMAND_LINE = (
     "copy X Y W H              (copy that part of the screenshot to the clipboard as a picture; paste it with press cmd+v)\n"
 )
 
+# fall2ash: the patched Windows client launches apps with `open "Name"` in
+# drive mode, which avoids racing the Start menu search.
+_WIN_START_LINE = "- Press win to open Start, ctrl+l for the browser address bar, ctrl+t for a new tab and alt+tab to switch apps."
+_WIN_OPEN_LINES = (
+    '- To open an app, write open "name" with its program name (open "notepad", open "calc", open "mspaint", '
+    'open "chrome"). It starts the app and waits for its window. Use the Start menu (win) only when open fails; '
+    "after typing in Start search, wait 1500 before pressing return.\n"
+    "- ctrl+l for the browser address bar, ctrl+t for a new tab and alt+tab to switch apps."
+)
+WIN_OPEN_COMMAND_LINE = 'open "name"               (start an app by its program name: open "notepad")\n'
+
 # Background mode acts inside one app at a time without the user's focus or
 # pointer. Said every turn, because a model's habit is Spotlight first.
 BACKGROUND_HINT = (
@@ -260,6 +271,7 @@ def system_prompt(
     app_client: bool = False,
     draw: bool = True,
     draw_visible: bool = False,
+    background: bool = False,
 ) -> str:
     """The planner prompt in the coordinate space the model writes.
 
@@ -284,6 +296,10 @@ def system_prompt(
     if app_client and not guide and platform == "macos":
         prompt = prompt.replace(_MAC_SPOTLIGHT_LINE, _MAC_OPEN_LINES).replace(
             "wait MS ", OPEN_COMMAND_LINE + "wait MS ", 1
+        )
+    if app_client and not guide and not background and platform == "windows":
+        prompt = prompt.replace(_WIN_START_LINE, _WIN_OPEN_LINES).replace(
+            "wait MS ", WIN_OPEN_COMMAND_LINE + "wait MS ", 1
         )
     if not draw:
         prompt = prompt.replace(DRAW_SECTION, "")

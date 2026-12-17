@@ -1777,6 +1777,7 @@ class Brain:
             app_client=self.cfg.app_client,
             draw=self.cfg.draw,
             draw_visible=self.cfg.draw_visible,
+            background=self.cfg.background,
         )
         messages = [Message("system", prompt), Message("user", context)]
         self.print(

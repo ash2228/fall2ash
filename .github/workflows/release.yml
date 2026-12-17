@@ -14,9 +14,9 @@
 # identity is the one Developer ID Application certificate in the .p12.
 name: Release
 
+# fall2ash: upstream's release is manual-only here; see fall2ash-release.yml.
 on:
-  push:
-    tags: ["v*"]
+  workflow_dispatch:
 
 permissions:
   contents: read

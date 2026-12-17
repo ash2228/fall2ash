@@ -642,6 +642,31 @@ impl<T: Transport> Client<T> {
         if self.cfg.mode == Mode::DryRun {
             return Ok(json!({ "via": "dry-run", "planned": ["open"] }));
         }
+        // LOCAL PATCH: a launcher for drive mode on Windows (`start` resolves
+        // app names like notepad, calc, mspaint, chrome via App Paths).
+        #[cfg(windows)]
+        if self.cfg.mode == Mode::Drive {
+            let name = name.trim();
+            let safe = !name.is_empty()
+                && name.len() <= 64
+                && name.chars().all(|ch| ch.is_ascii_alphanumeric() || " ._-".contains(ch));
+            if !safe {
+                return Err("open_not_found".into());
+            }
+            use std::os::windows::process::CommandExt;
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            let status = std::process::Command::new("cmd")
+                .args(["/C", "start", "", name])
+                .creation_flags(CREATE_NO_WINDOW)
+                .status()
+                .map_err(|e| format!("open failed: {e}"))?;
+            if !status.success() {
+                return Err("open_not_found".into());
+            }
+            // Give the window time to appear before the next line runs.
+            std::thread::sleep(std::time::Duration::from_millis(1500));
+            return Ok(json!({ "via": "launcher", "opened_app": name }));
+        }
         Err("bad_command: this client cannot open apps or folders yet".into())
     }
 
