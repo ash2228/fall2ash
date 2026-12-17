@@ -574,7 +574,23 @@ impl<T: Transport> Client<T> {
             return Ok(json!({ "via": "dry-run", "planned": planned }));
         }
         match self.b.input.post(&events, self.cfg.mode, target) {
-            Ok(via) => Ok(json!({ "via": via })),
+            Ok(via) => {
+                // fall2ash: give the UI time to catch up in drive mode. The
+                // planner writes `type "notepad"` and `press return` back to
+                // back, and Windows Start search needs a moment to show a
+                // result: without this pause Enter lands on nothing.
+                if self.cfg.mode == Mode::Drive {
+                    let settle = match &line {
+                        Line::Type { .. } => 700,
+                        Line::Press { keys } if keys.len() == 1 && (keys[0] == "win" || keys[0] == "cmd") => 600,
+                        _ => 0,
+                    };
+                    if settle > 0 {
+                        std::thread::sleep(std::time::Duration::from_millis(settle));
+                    }
+                }
+                Ok(json!({ "via": via }))
+            }
             Err(e) => {
                 // Part of the events may have gone out: let go of anything
                 // the agent still holds before reporting the failure.
